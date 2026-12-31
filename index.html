@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>DROP.MSG — Ephemeral Digital Drop</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Syne, Outfit, JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@300;400;500;600&family=Syne:wght@600;700;800&display=swap"
+    rel="stylesheet"
+  />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['Syne', 'sans-serif'],
+            sans: ['Outfit', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            pitch: '#070708',
+            card: '#111114',
+            limeaccent: '#d4ff47',
+          },
+        },
+      },
+    };
+  </script>
+
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body class="relative selection:bg-limeaccent/25 selection:text-white">
+  <div class="ambient-bg"></div>
+  <div class="grain"></div>
+
+  <!-- Top Bar -->
+  <header class="relative z-20 w-full max-w-2xl mx-auto px-4 sm:px-5 pt-5 pb-3 sm:pt-6 sm:pb-4 flex items-center justify-between gap-3">
+    <div class="flex items-center gap-2 sm:gap-2.5 min-w-0">
+      <div class="w-7 h-7 shrink-0 rounded-full bg-limeaccent flex items-center justify-center shadow-[0_0_20px_rgba(212,255,71,0.28)]">
+        <div class="w-2.5 h-2.5 rounded-full bg-pitch"></div>
+      </div>
+      <span class="font-display font-extrabold text-base sm:text-lg tracking-wider text-white leading-none truncate">
+        DROP<span class="text-limeaccent">.</span>MSG
+      </span>
+    </div>
+
+    <div id="headerRight" class="shrink-0">
+      <!-- Populated dynamically based on mode -->
+    </div>
+  </header>
+
+  <!-- ==================== CREATE MODE ==================== -->
+  <main id="createMode" class="relative z-10 w-full max-w-2xl mx-auto px-4 sm:px-5 pb-24 pt-2 flex flex-col gap-4 sm:gap-5">
+    <!-- Hero Intro -->
+    <div class="mb-0.5 sm:mb-1">
+      <h1 class="font-display font-extrabold text-2xl sm:text-3xl tracking-tight text-white">
+        CRAFT A DROP.
+      </h1>
+      <p class="text-zinc-400 text-sm sm:text-[15px] mt-1 leading-snug">
+        Write your note, stack your snaps, attach a Spotify track, and send the link.
+      </p>
+    </div>
+
+    <!-- STEP 01 — MESSAGE -->
+    <section class="matte-card rounded-[22px] sm:rounded-[26px] p-4 sm:p-6 transition-colors focus-within:border-white/25">
+      <div class="flex items-center justify-between mb-3.5 sm:mb-4">
+        <span class="font-mono text-[10px] tracking-[0.2em] uppercase text-limeaccent flex items-center gap-2">
+          <span class="w-1.5 h-1.5 rounded-full bg-limeaccent"></span>
+          01 // MESSAGE
+        </span>
+        <span id="msgCharCount" class="font-mono text-[10px] text-zinc-500">0 / 600</span>
+      </div>
+
+      <!-- Optional TO / FROM pills: stacks on very small screens, 2-col on sm+ -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 mb-3.5 sm:mb-4">
+        <div class="flex items-center gap-2 bg-white/[0.04] border border-white/[0.08] rounded-full px-3.5 py-2.5 sm:py-2 focus-within:border-limeaccent/50 transition-colors">
+          <span class="font-mono text-[10px] text-zinc-500 uppercase tracking-wider shrink-0">TO:</span>
+          <input
+            id="toInput"
+            type="text"
+            maxlength="24"
+            placeholder="someone special"
+            class="w-full min-w-0 bg-transparent text-white placeholder:text-zinc-600 font-medium"
+          />
+        </div>
+        <div class="flex items-center gap-2 bg-white/[0.04] border border-white/[0.08] rounded-full px-3.5 py-2.5 sm:py-2 focus-within:border-limeaccent/50 transition-colors">
+          <span class="font-mono text-[10px] text-zinc-500 uppercase tracking-wider shrink-0">FROM:</span>
+          <input
+            id="fromInput"
+            type="text"
+            maxlength="24"
+            placeholder="your name"
+            class="w-full min-w-0 bg-transparent text-white placeholder:text-zinc-600 font-medium"
+          />
+        </div>
+      </div>
+
+      <textarea
+        id="msgTextarea"
+        rows="4"
+        maxlength="600"
+        placeholder="write something you want them to read when they open this..."
+        class="w-full bg-transparent text-white placeholder:text-zinc-600 leading-relaxed resize-none"
+      ></textarea>
+    </section>
+
+    <!-- STEP 02 — SNAPS -->
+    <section class="matte-card rounded-[22px] sm:rounded-[26px] p-4 sm:p-6">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5 sm:mb-4">
+        <span class="font-mono text-[10px] tracking-[0.2em] uppercase text-limeaccent flex items-center gap-2">
+          <span class="w-1.5 h-1.5 rounded-full bg-limeaccent"></span>
+          02 // SNAPS (DM STACK)
+        </span>
+        <div class="flex items-center gap-2">
+          <span id="snapCountLabel" class="font-mono text-[10px] text-zinc-400">0 ADDED</span>
+          <button
+            id="toggleLivePreviewBtn"
+            type="button"
+            class="hidden font-mono text-[10px] uppercase tracking-wider px-2.5 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/15 active:scale-95 text-zinc-200 transition-all"
+          >
+            PREVIEW STACK
+          </button>
+        </div>
+      </div>
+
+      <!-- Dropzone -->
+      <label
+        id="dropzone"
+        for="snapFileInput"
+        class="dropzone cursor-pointer w-full rounded-[18px] sm:rounded-[20px] border border-dashed border-white/15 hover:border-limeaccent/50 bg-white/[0.02] hover:bg-white/[0.04] active:bg-white/[0.06] transition-all p-5 flex flex-col items-center justify-center text-center gap-2"
+      >
+        <div class="w-10 h-10 rounded-full bg-white/[0.06] flex items-center justify-center text-white">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
+          </svg>
+        </div>
+        <div>
+          <p class="text-sm font-medium text-white">Tap to add photos or drag & drop</p>
+          <p class="font-mono text-[10px] text-zinc-500 uppercase tracking-wider mt-0.5 leading-relaxed">
+            Auto-compressed for fast sharing • Up to 6 recommended
+          </p>
+        </div>
+      </label>
+      <input id="snapFileInput" type="file" accept="image/*" multiple class="hidden" />
+
+      <!-- Horizontal Preview Strip -->
+      <div id="snapStripWrapper" class="hidden mt-4">
+        <div id="snapStrip" class="flex items-center gap-2.5 overflow-x-auto pb-2 snap-x"></div>
+        <p class="font-mono text-[10px] text-zinc-500 tracking-wider uppercase mt-1">
+          Stacked in order • Tap × to remove
+        </p>
+      </div>
+
+      <!-- Optional Toggleable Live Stack Preview inside Create Mode -->
+      <div id="liveStackBox" class="hidden mt-5 pt-5 border-t border-white/[0.08] flex-col items-center">
+        <div id="createStackStage" class="stack-stage"></div>
+        <span class="font-mono text-[10px] tracking-[0.2em] uppercase text-zinc-500 mt-8 pulse-hint">
+          TAP TOP SNAP TO TEST FLIP
+        </span>
+      </div>
+    </section>
+
+    <!-- STEP 03 — SPOTIFY SOUNDTRACK -->
+    <section class="matte-card rounded-[22px] sm:rounded-[26px] p-4 sm:p-6">
+      <div class="flex items-center justify-between gap-2 mb-3.5 sm:mb-4">
+        <span class="font-mono text-[10px] tracking-[0.2em] uppercase text-limeaccent flex items-center gap-2">
+          <span class="w-1.5 h-1.5 rounded-full bg-limeaccent"></span>
+          03 // SOUNDTRACK
+        </span>
+        <span class="font-mono text-[10px] text-zinc-500 uppercase">SPOTIFY EMBED</span>
+      </div>
+
+      <div class="flex items-center gap-2.5 bg-white/[0.04] border border-white/[0.09] focus-within:border-limeaccent/55 rounded-full px-4 py-2.5 transition-colors">
+        <svg class="w-4 h-4 text-[#1DB954] shrink-0" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/>
+        </svg>
+        <input
+          id="spotifyInput"
+          type="text"
+          placeholder="paste spotify link or uri..."
+          class="w-full min-w-0 bg-transparent text-white placeholder:text-zinc-600"
+        />
+        <button
+          id="clearSpotifyBtn"
+          type="button"
+          class="hidden text-zinc-400 hover:text-white text-base font-mono px-1.5 shrink-0"
+          title="Clear track"
+        >
+          ×
+        </button>
+      </div>
+
+      <!-- Sample Vibe Pills -->
+      <div class="flex flex-wrap items-center gap-2 mt-3">
+        <span class="font-mono text-[10px] text-zinc-500 uppercase tracking-wider mr-0.5 w-full sm:w-auto">SAMPLE VIBES:</span>
+        <button
+          type="button"
+          data-track="0VjIjW4GlUZAMYd2vXMi3b"
+          class="sample-vibe font-mono text-[10px] px-3 py-1.5 rounded-full bg-white/[0.05] hover:bg-white/15 active:scale-95 border border-white/[0.08] text-zinc-300 transition-all"
+        >
+          Blinding Lights
+        </button>
+        <button
+          type="button"
+          data-track="4PTG3Z6ehGkBFwjybzWkR8"
+          class="sample-vibe font-mono text-[10px] px-3 py-1.5 rounded-full bg-white/[0.05] hover:bg-white/15 active:scale-95 border border-white/[0.08] text-zinc-300 transition-all"
+        >
+          Night Vibe
+        </button>
+        <button
+          type="button"
+          data-track="2takcwOaAZWiXQijPHIx7B"
+          class="sample-vibe font-mono text-[10px] px-3 py-1.5 rounded-full bg-white/[0.05] hover:bg-white/15 active:scale-95 border border-white/[0.08] text-zinc-300 transition-all"
+        >
+          Time Is Running Out
+        </button>
+      </div>
+
+      <!-- Live Spotify Embed Preview -->
+      <div id="createSpotifyPreview" class="hidden mt-4 rounded-[14px] overflow-hidden border border-white/10"></div>
+    </section>
+
+    <!-- Link Size Warning -->
+    <div id="sizeWarning" class="hidden rounded-2xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-xs text-amber-200 font-mono leading-relaxed">
+      Heads up: Your photos are making the link pretty long. Fewer snaps will create a shorter, more reliable URL.
+    </div>
+
+    <!-- Bottom Action: DONE -->
+    <button
+      id="doneBtn"
+      type="button"
+      class="w-full py-4 rounded-full bg-limeaccent hover:bg-[#e1ff78] active:scale-[0.98] transition-all font-display font-extrabold text-sm sm:text-base tracking-[0.12em] uppercase text-pitch shadow-[0_12px_40px_rgba(212,255,71,0.22)] flex items-center justify-center gap-2"
+    >
+      <span>DONE — GENERATE LINK</span>
+      <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3"/>
+      </svg>
+    </button>
+  </main>
+
+  <!-- ==================== VIEW MODE ==================== -->
+  <main id="viewMode" class="hidden relative z-10 w-full max-w-xl mx-auto px-4 sm:px-5 pb-24 pt-2 flex-col items-center gap-6 sm:gap-7">
+    <!-- Message Header Meta -->
+    <div id="viewMeta" class="w-full flex flex-wrap items-center justify-center gap-2 text-center"></div>
+
+    <!-- Message Body -->
+    <section id="viewMessageBox" class="w-full matte-card rounded-[24px] sm:rounded-[28px] p-5 sm:p-8 text-center">
+      <p id="viewMessageText" class="text-white text-lg sm:text-2xl font-normal leading-relaxed tracking-tight whitespace-pre-wrap break-words"></p>
+    </section>
+
+    <!-- Instagram DM-Style Photo Stack -->
+    <section id="viewStackSection" class="hidden w-full flex-col items-center">
+      <!-- Progress bars & Counter -->
+      <div class="w-full max-w-[340px] flex items-center justify-between gap-3 mb-3.5 px-1" style="max-width: min(340px, calc(100vw - 56px));">
+        <div id="viewProgressBars" class="flex-1 flex items-center gap-1.5"></div>
+        <span
+          id="viewCounterPill"
+          class="font-mono text-[10px] font-medium tracking-wider px-2.5 py-1 rounded-full bg-white/[0.07] border border-white/10 text-zinc-200 shrink-0"
+        >
+          01 / 01
+        </span>
+      </div>
+
+      <div id="viewStackStage" class="stack-stage" aria-label="Tap to flip through photos"></div>
+
+      <div class="flex items-center gap-2 mt-8">
+        <span class="w-1.5 h-1.5 rounded-full bg-limeaccent pulse-hint"></span>
+        <span class="font-mono text-[10px] tracking-[0.22em] uppercase text-zinc-400 pulse-hint">
+          TAP PHOTO FOR NEXT
+        </span>
+      </div>
+    </section>
+
+    <!-- Spotify Embed Player -->
+    <section id="viewSpotifySection" class="hidden w-full">
+      <div class="flex items-center justify-center gap-2 mb-3">
+        <span class="font-mono text-[10px] tracking-[0.2em] uppercase text-zinc-500">SOUNDTRACK</span>
+      </div>
+      <div id="viewSpotifyContainer" class="w-full rounded-[14px] overflow-hidden border border-white/10 shadow-2xl"></div>
+    </section>
+  </main>
+
+  <!-- ==================== SHARE READY MODAL ==================== -->
+  <div
+    id="shareModal"
+    class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-md"
+  >
+    <div
+      class="matte-card w-full max-w-md rounded-t-[28px] sm:rounded-[28px] p-5 sm:p-6 border border-white/15 shadow-2xl"
+      style="padding-bottom: max(1.5rem, var(--safe-bottom));"
+    >
+      <div class="w-10 h-1 rounded-full bg-white/20 mx-auto mb-4 sm:hidden"></div>
+      <div class="flex items-start justify-between gap-3 mb-3.5">
+        <div>
+          <span class="font-mono text-[10px] tracking-[0.2em] uppercase text-limeaccent">SHARE READY</span>
+          <h2 class="font-display font-extrabold text-xl text-white mt-0.5">YOUR DROP IS LIVE</h2>
+        </div>
+        <button
+          id="closeShareModalBtn"
+          type="button"
+          class="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/15 flex items-center justify-center text-zinc-300 transition-colors shrink-0"
+        >
+          ×
+        </button>
+      </div>
+
+      <p class="text-xs sm:text-sm text-zinc-400 mb-4 leading-relaxed">
+        Send this link to them. When they open it, they’ll see your message, stacked snaps, and soundtrack in full View Mode.
+      </p>
+
+      <div class="bg-black/60 border border-white/10 rounded-2xl p-3 mb-4">
+        <input
+          id="shareLinkInput"
+          type="text"
+          readonly
+          class="w-full bg-transparent font-mono text-xs text-zinc-200 select-all"
+        />
+      </div>
+
+      <div class="flex flex-col gap-2.5">
+        <button
+          id="copyLinkBtn"
+          type="button"
+          class="w-full py-3.5 rounded-full bg-limeaccent hover:bg-[#e1ff78] active:scale-[0.98] transition-all font-display font-extrabold text-xs tracking-[0.14em] uppercase text-pitch"
+        >
+          COPY LINK
+        </button>
+        <button
+          id="previewRecipientBtn"
+          type="button"
+          class="w-full py-3.5 rounded-full bg-white/[0.07] hover:bg-white/15 active:scale-[0.98] transition-all border border-white/10 font-mono text-[11px] tracking-[0.14em] uppercase text-white"
+        >
+          PREVIEW AS RECIPIENT
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div
+    id="toast"
+    class="fixed left-1/2 -translate-x-1/2 z-[60] pointer-events-none opacity-0 translate-y-3 transition-all duration-300"
+    style="bottom: max(1.5rem, calc(var(--safe-bottom) + 0.75rem));"
+  >
+    <div class="matte-card rounded-full px-4 py-2 font-mono text-[11px] tracking-wider uppercase text-white border border-limeaccent/40 shadow-xl whitespace-nowrap">
+      <span id="toastText">COPIED!</span>
+    </div>
+  </div>
+  <script src="./hash.js" defer></script>
+  <script src="./spotify.js" defer></script>
+  <script src="./media.js" defer></script>
+  <script src="./stack.js" defer></script>
+  <script src="./app.js" defer></script>
+</body>
+</html>
