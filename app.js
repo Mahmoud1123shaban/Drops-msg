@@ -1,329 +1,437 @@
-const WORKER_BASE =
-  (typeof window !== "undefined" &&
-    (window.API_BASE || window.WORKER_API_BASE || window.DROPS_API_BASE)) ||
-  "https://drops-msg.mahmoud1123shapan.workers.dev";
+(() => {
+  const MAX_SNAPS = 6;
+  const snaps = [];
+  let viewImages = [];
+  let viewIdx = 0;
 
-const MAX_PAYLOAD_CHARS = 1200000;
+  const $ = (id) => document.getElementById(id);
 
-function cleanBase(url) {
-  return String(url || "").trim().replace(/\/+$/, "");
-}
+  function showToast(message) {
+    const toast = $('toast');
+    const toastText = $('toastText');
+    if (!toast || !toastText) return;
+    toastText.textContent = message;
+    toast.classList.remove('opacity-0', 'translate-y-3', 'pointer-events-none');
+    toast.classList.add('opacity-100', 'translate-y-0');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => {
+      toast.classList.add('opacity-0', 'translate-y-3', 'pointer-events-none');
+      toast.classList.remove('opacity-100', 'translate-y-0');
+    }, 2400);
+  }
 
-function getHashApi() {
-  const w = typeof window !== "undefined" ? window : {};
-  return {
-    apiBase: cleanBase(
-      w.API_BASE || w.WORKER_API_BASE || w.DROPS_API_BASE || WORKER_BASE
-    ),
-    encodeDropHash:
-      w.encodeDropHash || ((id) => `#d=${encodeURIComponent(id)}`),
-    decodeDropHash:
-      w.decodeDropHash ||
-      ((hash = window.location.hash) => {
-        if (!hash) return null;
-        const clean = hash.startsWith("#") ? hash.slice(1) : hash;
-        if (!clean.startsWith("d=")) return null;
-        const id = decodeURIComponent(clean.slice(2)).trim();
-        return id || null;
-      }),
-    createRemoteDrop:
-      w.createRemoteDrop ||
-      w.uploadDrop ||
-      (async (payload) => {
-        const base = cleanBase(w.API_BASE || WORKER_BASE);
-        const res = await fetch(`${base}/drops`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-        if (!res.ok) {
-          const errText = await res.text().catch(() => "");
-          throw new Error(`Upload failed (${res.status}): ${errText}`);
-        }
-        const data = await res.json();
-        if (!data || !data.id) throw new Error("Invalid response from server");
-        return data.id;
-      }),
-    fetchRemoteDrop:
-      w.fetchRemoteDrop ||
-      w.getDrop ||
-      (async (dropId) => {
-        const base = cleanBase(w.API_BASE || WORKER_BASE);
-        const res = await fetch(`${base}/drops/${encodeURIComponent(dropId)}`);
-        if (!res.ok) throw new Error(`Fetch failed (${res.status})`);
-        return res.json();
-      }),
-  };
-}
-
-function findMessageInput() {
-  return (
-    document.querySelector(
-      "#messageInput, #dropInput, #msgInput, textarea[name='message'], textarea"
-    ) || document.querySelector("input[type='text']:not([readonly])")
-  );
-}
-
-function findImageInputs() {
-  return Array.from(
-    document.querySelectorAll("input[type='file'][accept*='image'], input[type='file']")
-  );
-}
-
-function findDoneButton() {
-  const byId = document.querySelector(
-    "#doneBtn, #generateBtn, #submitDrop, [data-action='done']"
-  );
-  if (byId) return byId;
-
-  const candidates = Array.from(
-    document.querySelectorAll("button, [role='button'], input[type='submit']")
-  );
-  return (
-    candidates.find((el) => {
-      const txt = (el.textContent || el.value || "").trim().toLowerCase();
-      return (
-        txt.includes("done") ||
-        txt.includes("generate") ||
-        txt.includes("تم") ||
-        txt.includes("إنشاء")
-      );
-    }) || null
-  );
-}
-
-function findResultContainer() {
-  return (
-    document.querySelector(
-      "#shareUrl, #resultLink, #linkOutput, #dropLink, [data-role='share-link']"
-    ) || null
-  );
-}
-
-function findViewerContainer() {
-  return (
-    document.querySelector(
-      "#viewer, #dropView, #messageView, #readBox, [data-role='viewer']"
-    ) || null
-  );
-}
-
-function setStatus(text, isError = false) {
-  let statusEl = document.querySelector(
-    "#status, #statusText, [data-role='status']"
-  );
-  if (!statusEl) {
-    statusEl = document.getElementById("dropErrorBox");
-    if (!statusEl) {
-      statusEl = document.createElement("div");
-      statusEl.id = "dropErrorBox";
-      statusEl.style.marginTop = "10px";
-      statusEl.style.padding = "8px 10px";
-      statusEl.style.borderRadius = "8px";
-      statusEl.style.fontSize = "13px";
-      statusEl.style.wordBreak = "break-word";
-      const btn = findDoneButton();
-      if (btn && btn.parentNode) {
-        btn.parentNode.insertBefore(statusEl, btn.nextSibling);
-      } else {
-        document.body.appendChild(statusEl);
-      }
+  function updateCharCount() {
+    const ta = $('msgTextarea');
+    const counter = $('msgCharCount');
+    if (ta && counter) {
+      counter.textContent = `${ta.value.length} / 600`;
     }
   }
-  statusEl.textContent = text;
-  statusEl.style.display = text ? "block" : "none";
-  statusEl.style.color = isError ? "#ff6b6b" : "#9be564";
-  statusEl.style.background = isError
-    ? "rgba(255,107,107,0.12)"
-    : "rgba(155,229,100,0.12)";
-}
 
-function compressImageFile(file, maxSide = 900, quality = 0.72) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("تعذر قراءة الصورة"));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error("ملف الصورة غير صالح"));
-      img.onload = () => {
-        let { width, height } = img;
-        if (width > maxSide || height > maxSide) {
-          if (width > height) {
-            height = Math.round((height * maxSide) / width);
-            width = maxSide;
-          } else {
-            width = Math.round((width * maxSide) / height);
-            height = maxSide;
-          }
-        }
-        const canvas = document.createElement("canvas");
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL("image/jpeg", quality));
-      };
-      img.src = reader.result;
+  function updateSizeWarning() {
+    const warn = $('sizeWarning');
+    if (!warn) return;
+    const approxBytes = JSON.stringify({
+      to: $('toInput')?.value || '',
+      from: $('fromInput')?.value || '',
+      message: $('msgTextarea')?.value || '',
+      spotify: $('spotifyInput')?.value || '',
+      images: snaps,
+    }).length;
+    warn.classList.toggle('hidden', approxBytes < 900000);
+  }
+
+  function renderSnapStrip() {
+    const wrapper = $('snapStripWrapper');
+    const strip = $('snapStrip');
+    const label = $('snapCountLabel');
+    const previewBtn = $('toggleLivePreviewBtn');
+    if (!wrapper || !strip || !label) return;
+
+    label.textContent = `${snaps.length} ADDED`;
+    if (previewBtn) {
+      previewBtn.classList.toggle('hidden', snaps.length === 0);
+    }
+
+    if (!snaps.length) {
+      wrapper.classList.add('hidden');
+      strip.innerHTML = '';
+      $('liveStackBox')?.classList.add('hidden');
+      return;
+    }
+
+    wrapper.classList.remove('hidden');
+    strip.innerHTML = '';
+
+    snaps.forEach((src, i) => {
+      const item = document.createElement('div');
+      item.className = 'relative w-16 h-16 shrink-0 rounded-xl overflow-hidden border border-white/15 snap-start';
+      item.innerHTML = `
+        <img src="${src}" alt="Snap ${i + 1}" class="w-full h-full object-cover" />
+        <button
+          type="button"
+          aria-label="Remove snap ${i + 1}"
+          class="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-black/75 text-white text-xs flex items-center justify-center"
+        >×</button>
+      `;
+      item.querySelector('button').addEventListener('click', (e) => {
+        e.stopPropagation();
+        snaps.splice(i, 1);
+        renderSnapStrip();
+        renderCreateStackPreview();
+        updateSizeWarning();
+      });
+      strip.appendChild(item);
+    });
+  }
+
+  function renderCreateStackPreview() {
+    const box = $('liveStackBox');
+    const stage = $('createStackStage');
+    if (!box || !stage || box.classList.contains('hidden')) return;
+    if (!window.DropStack || !snaps.length) {
+      stage.innerHTML = '';
+      return;
+    }
+    let idx = 0;
+    const draw = () => {
+      window.DropStack.renderStack(stage, snaps, idx, () => {
+        idx = (idx + 1) % snaps.length;
+        draw();
+      });
     };
-    reader.readAsDataURL(file);
-  });
-}
+    draw();
+  }
 
-async function collectImages() {
-  const inputs = findImageInputs();
-  const files = [];
-  for (const inp of inputs) {
-    if (inp.files && inp.files.length) {
-      for (const f of inp.files) {
-        if (f.type.startsWith("image/")) files.push(f);
+  async function addFiles(fileList) {
+    if (!fileList || !fileList.length) return;
+    const files = Array.from(fileList).filter((f) => f.type.startsWith('image/'));
+    if (!files.length) return;
+
+    const available = Math.max(0, MAX_SNAPS - snaps.length);
+    if (!available) {
+      showToast(`MAX ${MAX_SNAPS} SNAPS`);
+      return;
+    }
+
+    showToast('COMPRESSING SNAPS...');
+    for (const file of files.slice(0, available)) {
+      try {
+        const compressed = window.DropMedia
+          ? await window.DropMedia.compressImage(file, 600, 0.65)
+          : await readFileAsDataUrl(file);
+        snaps.push(compressed);
+      } catch (_) {
+        showToast('FAILED TO READ IMAGE');
+      }
+    }
+
+    renderSnapStrip();
+    renderCreateStackPreview();
+    updateSizeWarning();
+    showToast(`${snaps.length} SNAP(S) READY`);
+  }
+
+  function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = reject;
+      reader.onload = () => resolve(reader.result);
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function updateSpotifyPreview() {
+    const input = $('spotifyInput');
+    const clearBtn = $('clearSpotifyBtn');
+    const preview = $('createSpotifyPreview');
+    if (!input || !preview) return;
+
+    const raw = input.value.trim();
+    if (clearBtn) clearBtn.classList.toggle('hidden', !raw);
+
+    const trackId = window.DropSpotify ? window.DropSpotify.extractSpotifyId(raw) : '';
+    if (!trackId) {
+      preview.classList.add('hidden');
+      preview.innerHTML = '';
+      return;
+    }
+
+    preview.innerHTML = window.DropSpotify.spotifyIframeHTML(trackId);
+    preview.classList.remove('hidden');
+  }
+
+  function openShareModal(url) {
+    const modal = $('shareModal');
+    const input = $('shareLinkInput');
+    if (!modal || !input) return;
+    input.value = url;
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  }
+
+  function closeShareModal() {
+    const modal = $('shareModal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  }
+
+  async function handleDone() {
+    const btn = $('doneBtn');
+    const to = ($('toInput')?.value || '').trim();
+    const from = ($('fromInput')?.value || '').trim();
+    const message = ($('msgTextarea')?.value || '').trim();
+    const spotifyRaw = ($('spotifyInput')?.value || '').trim();
+    const spotifyId = window.DropSpotify ? window.DropSpotify.extractSpotifyId(spotifyRaw) : '';
+
+    if (!message && !snaps.length && !spotifyId) {
+      showToast('WRITE A NOTE OR ADD A SNAP');
+      return;
+    }
+
+    if (typeof window.createRemoteDrop !== 'function') {
+      showToast('HASH API MISSING');
+      return;
+    }
+
+    const originalHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<span>UPLOADING DROP...</span>';
+    }
+
+    try {
+      const payload = {
+        to,
+        from,
+        message,
+        images: snaps,
+        spotifyId,
+        createdAt: Date.now(),
+      };
+
+      const dropId = await window.createRemoteDrop(payload);
+      const hash = typeof window.encodeDropHash === 'function'
+        ? window.encodeDropHash(dropId)
+        : `#d=${encodeURIComponent(dropId)}`;
+
+      const shareUrl = `${window.location.origin}${window.location.pathname}${hash}`;
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(shareUrl).catch(() => {});
+      }
+      openShareModal(shareUrl);
+      showToast('DROP READY!');
+    } catch (err) {
+      const msg = err?.message || 'UPLOAD FAILED';
+      showToast(msg.slice(0, 60));
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
       }
     }
   }
-  const images = [];
-  for (const file of files.slice(0, 4)) {
-    const dataUrl = await compressImageFile(file);
-    images.push({ name: file.name, dataUrl });
-  }
-  return images;
-}
 
-function buildShareUrl(dropId, api) {
-  const url = new URL(window.location.href);
-  url.hash = api.encodeDropHash(dropId);
-  return url.toString();
-}
+  function renderViewProgress() {
+    const bars = $('viewProgressBars');
+    const counter = $('viewCounterPill');
+    if (!bars || !counter || !viewImages.length) return;
 
-function renderImagesInViewer(viewer, images) {
-  if (!viewer || !Array.isArray(images) || !images.length) return;
-  const wrap = document.createElement("div");
-  wrap.style.display = "grid";
-  wrap.style.gap = "8px";
-  wrap.style.marginTop = "10px";
-  for (const imgData of images) {
-    const src = typeof imgData === "string" ? imgData : imgData?.dataUrl;
-    if (!src) continue;
-    const el = document.createElement("img");
-    el.src = src;
-    el.alt = imgData?.name || "drop image";
-    el.style.maxWidth = "100%";
-    el.style.borderRadius = "8px";
-    wrap.appendChild(el);
-  }
-  viewer.appendChild(wrap);
-}
-
-async function handleDoneClick(event) {
-  if (event) event.preventDefault();
-
-  const api = getHashApi();
-  const input = findMessageInput();
-  const btn = findDoneButton();
-  const output = findResultContainer();
-
-  const message = input ? String(input.value || "").trim() : "";
-  let images = [];
-  try {
-    images = await collectImages();
-  } catch (err) {
-    setStatus(err.message || "مشكلة في قراءة الصور", true);
-    return;
+    counter.textContent = `${String(viewIdx + 1).padStart(2, '0')} / ${String(viewImages.length).padStart(2, '0')}`;
+    bars.innerHTML = viewImages
+      .map((_, i) => {
+        const active = i === viewIdx ? 'bg-limeaccent' : i < viewIdx ? 'bg-white/60' : 'bg-white/15';
+        return `<div class="h-1 flex-1 rounded-full ${active} transition-colors"></div>`;
+      })
+      .join('');
   }
 
-  if (!message && !images.length) {
-    setStatus("اكتب رسالة أو اختر صورة قبل الضغط على DONE", true);
-    return;
+  function renderViewStack() {
+    const stage = $('viewStackStage');
+    if (!stage || !window.DropStack || !viewImages.length) return;
+    renderViewProgress();
+    window.DropStack.renderStack(stage, viewImages, viewIdx, () => {
+      viewIdx = (viewIdx + 1) % viewImages.length;
+      renderViewStack();
+    });
   }
 
-  const payload = {
-    message,
-    images,
-    createdAt: new Date().toISOString(),
-  };
+  async function initMode() {
+    const dropId = typeof window.decodeDropHash === 'function'
+      ? window.decodeDropHash(window.location.hash)
+      : null;
 
-  if (JSON.stringify(payload).length > MAX_PAYLOAD_CHARS) {
-    setStatus("حجم الصور كبير جدًا على الـ Worker، قلل عددها أو حجمها", true);
-    return;
-  }
+    const createMode = $('createMode');
+    const viewMode = $('viewMode');
+    const headerRight = $('headerRight');
 
-  const originalText = btn ? btn.textContent : "";
-  if (btn) {
-    btn.disabled = true;
-    btn.textContent = "UPLOADING DROP...";
-  }
-  setStatus("جاري رفع الرسالة والصور...");
-
-  try {
-    const dropId = await api.createRemoteDrop(payload);
-    const shareUrl = buildShareUrl(dropId, api);
-
-    if (output) {
-      if ("value" in output) output.value = shareUrl;
-      else output.textContent = shareUrl;
+    if (!dropId) {
+      createMode?.classList.remove('hidden');
+      viewMode?.classList.add('hidden');
+      viewMode?.classList.remove('flex');
+      if (headerRight) headerRight.innerHTML = '';
+      return;
     }
 
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(shareUrl).catch(() => {});
+    createMode?.classList.add('hidden');
+    viewMode?.classList.remove('hidden');
+    viewMode?.classList.add('flex');
+
+    if (headerRight) {
+      headerRight.innerHTML = `
+        <a href="${window.location.pathname}" class="font-mono text-[10px] uppercase tracking-wider px-3 py-1.5 rounded-full bg-white/[0.07] border border-white/10 text-zinc-200 hover:bg-white/15">
+          NEW DROP
+        </a>
+      `;
     }
 
-    setStatus(`تم إنشاء الرابط: ${shareUrl}`);
-  } catch (err) {
-    const msg = err && err.message ? err.message : "فشل إنشاء الرابط";
-    setStatus(`فشل الرفع: ${msg}`, true);
-  } finally {
-    if (btn) {
-      btn.disabled = false;
-      btn.textContent = originalText || "DONE";
+    $('viewMessageText').textContent = 'Loading drop...';
+
+    try {
+      const data = await window.fetchRemoteDrop(dropId);
+      const meta = $('viewMeta');
+      if (meta) {
+        const chips = [];
+        if (data?.to) chips.push(`<span class="font-mono text-[10px] uppercase px-3 py-1 rounded-full bg-white/[0.06] border border-white/10 text-zinc-300">TO: ${escapeHtml(data.to)}</span>`);
+        if (data?.from) chips.push(`<span class="font-mono text-[10px] uppercase px-3 py-1 rounded-full bg-white/[0.06] border border-white/10 text-zinc-300">FROM: ${escapeHtml(data.from)}</span>`);
+        meta.innerHTML = chips.join('');
+      }
+
+      const msgBox = $('viewMessageBox');
+      const msgText = $('viewMessageText');
+      if (data?.message) {
+        msgText.textContent = data.message;
+        msgBox?.classList.remove('hidden');
+      } else {
+        msgBox?.classList.add('hidden');
+      }
+
+      viewImages = Array.isArray(data?.images) ? data.images : [];
+      viewIdx = 0;
+      const stackSec = $('viewStackSection');
+      if (viewImages.length) {
+        stackSec?.classList.remove('hidden');
+        stackSec?.classList.add('flex');
+        renderViewStack();
+      } else {
+        stackSec?.classList.add('hidden');
+        stackSec?.classList.remove('flex');
+      }
+
+      const spSec = $('viewSpotifySection');
+      const spBox = $('viewSpotifyContainer');
+      if (data?.spotifyId && window.DropSpotify && spBox) {
+        spBox.innerHTML = window.DropSpotify.spotifyIframeHTML(data.spotifyId);
+        spSec?.classList.remove('hidden');
+      } else {
+        spSec?.classList.add('hidden');
+      }
+    } catch (_) {
+      $('viewMessageText').textContent = 'Drop not found or expired.';
     }
   }
-}
 
-async function loadDropFromHashIfPresent() {
-  const api = getHashApi();
-  const dropId = api.decodeDropHash(window.location.hash);
-  if (!dropId) return;
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, (m) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    }[m]));
+  }
 
-  const viewer = findViewerContainer();
-  const input = findMessageInput();
-  setStatus("جاري تحميل الرسالة...");
+  function bindEvents() {
+    $('msgTextarea')?.addEventListener('input', () => {
+      updateCharCount();
+      updateSizeWarning();
+    });
 
-  try {
-    const data = await api.fetchRemoteDrop(dropId);
-    const text =
-      typeof data === "string"
-        ? data
-        : data?.message || JSON.stringify(data);
+    const fileInput = $('snapFileInput');
+    fileInput?.addEventListener('change', (e) => {
+      addFiles(e.target.files);
+      e.target.value = '';
+    });
 
-    if (viewer) {
-      viewer.textContent = text;
-      viewer.style.display = "";
-      renderImagesInViewer(viewer, data?.images);
-    } else if (input) {
-      input.value = text;
+    const dropzone = $('dropzone');
+    if (dropzone) {
+      ['dragenter', 'dragover'].forEach((ev) => {
+        dropzone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dropzone.classList.add('drag-over');
+        });
+      });
+      ['dragleave', 'drop'].forEach((ev) => {
+        dropzone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dropzone.classList.remove('drag-over');
+        });
+      });
+      dropzone.addEventListener('drop', (e) => {
+        addFiles(e.dataTransfer?.files);
+      });
     }
-    setStatus("");
-  } catch (err) {
-    setStatus("الرابط غير موجود أو انتهت صلاحيته", true);
+
+    $('toggleLivePreviewBtn')?.addEventListener('click', () => {
+      const box = $('liveStackBox');
+      if (!box) return;
+      const isHidden = box.classList.contains('hidden');
+      box.classList.toggle('hidden', !isHidden);
+      box.classList.toggle('flex', isHidden);
+      if (isHidden) renderCreateStackPreview();
+    });
+
+    $('spotifyInput')?.addEventListener('input', updateSpotifyPreview);
+    $('clearSpotifyBtn')?.addEventListener('click', () => {
+      const input = $('spotifyInput');
+      if (input) input.value = '';
+      updateSpotifyPreview();
+    });
+
+    document.querySelectorAll('.sample-vibe').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const track = btn.getAttribute('data-track');
+        const input = $('spotifyInput');
+        if (input && track) {
+          input.value = `https://open.spotify.com/track/${track}`;
+          updateSpotifyPreview();
+        }
+      });
+    });
+
+    $('doneBtn')?.addEventListener('click', handleDone);
+    $('closeShareModalBtn')?.addEventListener('click', closeShareModal);
+
+    $('copyLinkBtn')?.addEventListener('click', async () => {
+      const val = $('shareLinkInput')?.value || '';
+      if (!val) return;
+      try {
+        await navigator.clipboard.writeText(val);
+        showToast('COPIED!');
+      } catch (_) {
+        $('shareLinkInput')?.select();
+        showToast('SELECT & COPY');
+      }
+    });
+
+    $('previewRecipientBtn')?.addEventListener('click', () => {
+      const val = $('shareLinkInput')?.value || '';
+      if (!val) return;
+      const u = new URL(val);
+      window.location.hash = u.hash;
+      closeShareModal();
+      initMode();
+    });
+
+    window.addEventListener('hashchange', initMode);
+    updateCharCount();
+    initMode();
   }
-}
 
-function initApp() {
-  const btn = findDoneButton();
-  if (btn && !btn.dataset.dropBound) {
-    btn.dataset.dropBound = "1";
-    btn.addEventListener("click", handleDoneClick);
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bindEvents);
+  } else {
+    bindEvents();
   }
-
-  const form = btn ? btn.closest("form") : document.querySelector("form");
-  if (form && !form.dataset.dropBound) {
-    form.dataset.dropBound = "1";
-    form.addEventListener("submit", handleDoneClick);
-  }
-
-  loadDropFromHashIfPresent();
-  window.addEventListener("hashchange", loadDropFromHashIfPresent);
-}
-
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", initApp);
-} else {
-  initApp();
+})();
